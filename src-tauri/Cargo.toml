@@ -2,6 +2,7 @@
 name = "mindcortex"
 version = "0.1.0"
 description = "Second-brain visualizer: notes and AI chats as a morphing particle map"
+license = "MIT"
 edition = "2021"
 
 [build-dependencies]

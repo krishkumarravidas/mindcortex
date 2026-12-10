@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "Second-brain visualizer: notes and AI chats as a morphing particle map",
+  "license": "MIT",
   "scripts": {
     "start": "tauri dev",
     "build": "tauri build"
