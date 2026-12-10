@@ -1,0 +1,16 @@
+{
+  "name": "mindcortex",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Second-brain visualizer: notes and AI chats as a morphing particle map",
+  "scripts": {
+    "start": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  },
+  "dependencies": {
+    "jszip": "^3.10.2"
+  }
+}

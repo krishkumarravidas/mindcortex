@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "mindcortex",
+  "version": "0.1.0",
+  "identifier": "com.mindcortex.desktop",
+  "build": {
+    "frontendDist": "../build/web",
+    "beforeDevCommand": "node scripts/prep-web.mjs",
+    "beforeBuildCommand": "node scripts/prep-web.mjs"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "mindcortex",
+        "width": 1400,
+        "height": 900,
+        "center": true,
+        "backgroundColor": "#000000"
+      }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": { "installMode": "currentUser" }
+    }
+  }
+}

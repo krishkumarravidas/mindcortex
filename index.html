@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>mindcortex</title>
+<meta name="claude:search" content="Interactive second-brain visualizer on a black canvas. Thousands of glowing lime-green dots represent notes and morph between sixteen layouts such as a nervous-system brain, month wheel, bubble spheres, streamgraph, clock, calendar and bars. Search, hover, import your own text files, auto-tour. Resembles a personal knowledge graph or data-art note explorer.">
+<style>
+:root{--fg:#e6ecd9;--dim:#7e8776;--line:#2a2f25;--lime:#cdf26b}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;color:var(--fg);font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden;-webkit-font-smoothing:antialiased}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+canvas#c.drag{cursor:grabbing}
+button,select,input,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<style>
+#top{position:fixed;left:0;right:0;top:0;height:30px;display:flex;align-items:center;padding:0 12px;gap:7px;z-index:5;pointer-events:none}
+#top .ttl{position:absolute;left:0;right:0;text-align:center;color:var(--dim);letter-spacing:.08em}
+#top .cnt{margin-left:auto;color:var(--dim)}
+#menu{display:none;pointer-events:auto;background:none;border:1px solid var(--line);padding:2px 8px;cursor:pointer;margin-left:12px}
+@media (max-width:900px){#menu{display:block}}
+</style>
+<div id="top"><span class="ttl">mindcortex — Brain</span><button id="menu">panel</button><span class="cnt" id="cnt"></span></div>
+
+<style>
+#side{position:fixed;left:0;top:30px;bottom:0;width:158px;padding:10px 14px;z-index:4;display:flex;flex-direction:column;gap:2px}
+#q{width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:5px 0;outline:none;margin-bottom:12px}
+#q::placeholder{color:var(--dim)}
+#qinfo{color:var(--dim);font-size:10px;min-height:14px;margin:-8px 0 8px}
+.nav{background:none;border:0;text-align:left;padding:4px 0;cursor:pointer;color:var(--dim)}
+.nav:hover,.nav.on{color:var(--fg)}
+.nav.on{font-weight:700}
+.sp{height:10px}
+@media (max-width:900px){#side{display:none}}
+</style>
+<div id="side">
+  <input id="q" placeholder="Ask or search  /" autocomplete="off" spellcheck="false">
+  <div id="qinfo"></div>
+  <button class="nav on" data-nav="brain">Brain</button>
+  <button class="nav" data-nav="notes">Notes</button>
+  <button class="nav" data-nav="living">Living files</button>
+  <button class="nav" data-nav="write">Write &nbsp;Today</button>
+  <div class="sp"></div>
+  <button class="nav" data-nav="add">+ Add</button>
+  <button class="nav" data-nav="review">Review</button>
+  <button class="nav" data-nav="tour">Auto-tour</button>
+</div>
+
+<style>
+#panel{position:fixed;left:170px;top:40px;width:252px;max-height:calc(100% - 190px);overflow:auto;border:1px solid var(--line);background:rgba(0,0,0,.86);z-index:4;padding:10px 12px 12px;scrollbar-width:thin;scrollbar-color:#333 #000}
+#panel.hide{display:none}
+#panel .ph{display:flex;justify-content:space-between;margin-bottom:8px}
+#panel h4{font-weight:400;color:var(--dim);letter-spacing:.12em;font-size:9px;margin:12px 0 6px}
+#panel .row{display:flex;align-items:center;gap:8px;margin:5px 0}
+#panel .row label{width:56px;color:var(--dim)}
+#panel .row select,#panel .row input[type=range]{flex:1;min-width:0;background:#000;border:1px solid var(--line);padding:2px 4px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line)}
+.grid4 button{background:none;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:5px 0;font-size:9px;cursor:pointer;color:var(--dim)}
+.grid4 button:hover{color:var(--fg)}
+.grid4 button.on{background:#f1f4ea;color:#000}
+.tg{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--dim);margin-right:14px;user-select:none}
+.tg b{width:22px;height:11px;border:1px solid #777;display:inline-block;position:relative}
+.tg b::after{content:"";position:absolute;top:1px;left:1px;width:7px;height:7px;background:#777}
+.tg.on b::after{left:11px;background:#fff}
+.tg.on{color:var(--fg)}
+#qa{color:var(--fg);margin:2px 0 4px}
+#ans{color:var(--dim)}
+#info{color:var(--dim);margin-top:4px}
+.ai{cursor:pointer;color:var(--fg);padding:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai:hover{color:var(--lime)}
+#ans b{color:var(--lime);font-weight:400}
+@media (max-width:900px){#panel{left:8px;top:34px;width:min(280px,calc(100% - 16px))}}
+</style>
+<div id="panel">
+  <div class="ph"><b>mindsight</b><span id="pclose" style="cursor:pointer;color:var(--dim)">×</span></div>
+  <h4>ARRANGEMENT</h4>
+  <div class="row"><label>Density</label><input type="range" id="dens" min="60" max="220" value="110"></div>
+  <div class="row"><label>Order</label><select id="ord"><option value="folder">By folder</option><option value="old">Oldest first</option><option value="new">Newest first</option><option value="words">Longest first</option><option value="rand">Shuffled</option></select></div>
+  <div class="row"><label>Colour</label><select id="col"><option value="folder">Folder</option><option value="tag">Tag</option><option value="age">Age</option></select></div>
+  <h4>FORM</h4>
+  <div class="grid4" id="forms"></div>
+  <div style="margin-top:8px"><span class="tg on" id="tCounts"><b></b>Counts</span><span class="tg on" id="tLinks"><b></b>Links</span></div>
+  <h4>ANSWERS</h4>
+  <div id="qa">Which areas are most connected, and by what?</div>
+  <div id="ans"></div>
+  <div class="grid4" id="answers" style="margin-top:8px"></div>
+  <h4>WHAT SHOWS</h4>
+  <div id="info"></div>
+</div>
+
+<style>
+#years{position:fixed;left:14px;bottom:12px;width:160px;z-index:4;font-size:10px;color:var(--dim)}
+#years .hd{display:flex;justify-content:space-between;letter-spacing:.1em;font-size:9px;margin-bottom:3px}
+#years .yr{display:flex;justify-content:space-between;cursor:pointer;padding:0 1px}
+#years .yr:hover,#years .yr.on{color:var(--fg)}
+#years .yr.on{background:#1b1f17}
+#globe{position:fixed;left:14px;bottom:128px;width:64px;height:64px;z-index:4;pointer-events:none}
+@media (max-width:900px){#years,#globe{display:none}}
+#br{position:fixed;right:14px;bottom:12px;z-index:4;display:flex;gap:6px}
+#br button{background:#000;border:1px solid #555;padding:5px 10px;cursor:pointer}
+#br button:hover{background:#f1f4ea;color:#000}
+#tip{position:fixed;z-index:8;pointer-events:none;background:rgba(0,0,0,.92);border:1px solid #3a4034;padding:6px 9px;max-width:260px;display:none}
+#tip b{color:var(--lime)}
+#tip span{color:var(--dim)}
+</style>
+<canvas id="globe" width="128" height="128"></canvas>
+<div id="years"></div>
+<div id="br"><button id="bTag">Begin tagging</button><button id="bTour">Auto-tour</button></div>
+<div id="tip"></div>
+
+<style>
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9;display:none;align-items:center;justify-content:center;padding:16px}
+#ov.on{display:flex}
+#ovb{width:min(560px,100%);max-height:86vh;overflow:auto;background:#050605;border:1px solid #333a2e;padding:16px 18px}
+#ovb h3{font-weight:400;letter-spacing:.12em;color:var(--dim);font-size:10px;margin-bottom:10px;display:flex;justify-content:space-between}
+#ovb textarea{width:100%;height:150px;background:#000;border:1px solid var(--line);padding:8px;resize:vertical;outline:none}
+#ovb input[type=text]{width:100%;background:#000;border:1px solid var(--line);padding:6px 8px;outline:none;margin-bottom:8px}
+#ovb select{background:#000;border:1px solid var(--line);padding:4px}
+.btn{background:#000;border:1px solid #555;padding:5px 12px;cursor:pointer;margin:8px 8px 0 0}
+.btn:hover{background:#f1f4ea;color:#000}
+.li{display:flex;gap:10px;justify-content:space-between;padding:4px 2px;border-bottom:1px solid #15180f;cursor:pointer}
+.li:hover{background:#12150e}
+.li span{color:var(--dim);white-space:nowrap}
+.li div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note{color:var(--dim);margin-top:8px}
+</style>
+<div id="ov"><div id="ovb"></div></div>
+
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const cv=$('#c'),ctx=cv.getContext('2d');
+let W=0,H=0,DPR=1;
+const clamp=(x,a,b)=>x<a?a:x>b?b:x;
+const fmt=n=>n.toLocaleString('en-US');
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DOW=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const gf=(a,b)=>Math.sqrt(-2*Math.log(a||1e-9))*Math.cos(6.2831853*b);
+
+let nextId=1;
+
+/* ---------- dataset ---------- */
+let D=null;
+function buildDataset(raw,range){
+  raw.sort((a,b)=>a.t-b.t||a.id-b.id);
+  let sy,sm,M;
+  if(range){sy=range.sy;sm=range.sm;M=range.M}
+  else if(!raw.length){const d=new Date();sy=d.getUTCFullYear();sm=d.getUTCMonth();M=6}
+  else{const a=new Date(raw[0].t),b=new Date(raw[raw.length-1].t);sy=a.getUTCFullYear();sm=a.getUTCMonth();M=clamp((b.getUTCFullYear()-sy)*12+b.getUTCMonth()-sm+1,6,96)}
+  const top=(key,max,other)=>{const c=new Map();raw.forEach(r=>c.set(r[key],(c.get(r[key])||0)+1));let l=[...c.entries()].sort((a,b)=>b[1]-a[1]).map(e=>e[0]);if(l.length>max){l=l.slice(0,max-1);l.push(other)}return l};
+  const folders=top('folder',12,'Other'),tags=top('tag',20,'other');
+  const fi=new Map(folders.map((n,i)=>[n,i])),ti=new Map(tags.map((n,i)=>[n,i]));
+  const N=raw.length,A=(T)=>new T(N);
+  const d={N,M,sy,sm,notes:raw,folders,tags,range:{sy,sm,M},
+    F:A(Uint8Array),TG:A(Uint8Array),mo:A(Uint8Array),dow:A(Uint8Array),hr:A(Uint8Array),yr:A(Uint8Array),wk:A(Uint8Array),
+    W:A(Float32Array),TF:A(Float32Array),R:A(Float32Array),R2:A(Float32Array),R3:A(Float32Array),G1:A(Float32Array),G2:A(Float32Array)};
+  let lastY=sy;
+  for(let i=0;i<N;i++){
+    const n=raw[i],dt=new Date(n.t),y=dt.getUTCFullYear(),m=dt.getUTCMonth();
+    d.F[i]=fi.has(n.folder)?fi.get(n.folder):folders.length-1;
+    d.TG[i]=ti.has(n.tag)?ti.get(n.tag):tags.length-1;
+    const mo=clamp((y-sy)*12+m-sm,0,M-1);d.mo[i]=mo;
+    d.dow[i]=(dt.getUTCDay()+6)%7;d.hr[i]=dt.getUTCHours();
+    d.yr[i]=clamp(y-sy,0,40);lastY=Math.max(lastY,y);
+    const doy=Math.floor((Date.UTC(y,m,dt.getUTCDate())-Date.UTC(y,0,1))/864e5),j1=(new Date(Date.UTC(y,0,1)).getUTCDay()+6)%7;
+    d.wk[i]=clamp(Math.floor((doy+j1)/7),0,53);
+    d.W[i]=n.words;d.TF[i]=(mo+(dt.getUTCDate()-1)/31)/M;
+    const rr=mulberry32((n.id*2654435761)>>>0);
+    d.R[i]=rr();d.R2[i]=rr();d.R3[i]=rr();d.G1[i]=gf(rr(),rr());d.G2[i]=gf(rr(),rr());
+  }
+  d.Y=lastY-sy+1;
+  d.byFolder=folders.map(()=>[]);d.byTag=tags.map(()=>[]);d.byMonth=Array.from({length:M},()=>[]);d.posF=new Int32Array(N);
+  for(let i=0;i<N;i++){d.posF[i]=d.byFolder[d.F[i]].length;d.byFolder[d.F[i]].push(i);d.byTag[d.TG[i]].push(i);d.byMonth[d.mo[i]].push(i)}
+  d.yearCnt=new Array(d.Y).fill(0);for(let i=0;i<N;i++)d.yearCnt[d.yr[i]]++;
+  /* links */
+  const r=mulberry32(99),L=[],target=Math.min(2200,Math.round(N*0.3)),hubs=[];
+  for(let k=0;k<Math.max(8,N*0.05);k++)hubs.push(Math.floor(r()*N));
+  for(let k=0;k<target;k++){
+    const i=r()<0.45?hubs[Math.floor(r()*hubs.length)]:Math.floor(r()*N);let j;const u=r();
+    if(u<0.6){const a=d.byFolder[d.F[i]];j=a[clamp(d.posF[i]+Math.round(gf(r(),r())*60),0,a.length-1)]}
+    else if(u<0.85){const a=d.byTag[d.TG[i]];j=a[Math.floor(r()*a.length)]}
+    else j=Math.floor(r()*N);
+    if(j!==i)L.push([i,j]);
+  }
+  d.links=L;d.deg=new Uint16Array(N);d.adj=Array.from({length:N},()=>[]);
+  L.forEach(([a,b])=>{d.deg[a]++;d.deg[b]++;d.adj[a].push(b);d.adj[b].push(a)});
+  d.ordDeg=Array.from({length:N},(_,i)=>i).sort((a,b)=>d.deg[b]-d.deg[a]||d.R[a]-d.R[b]);
+  const sh=L.slice();for(let i=sh.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[sh[i],sh[j]]=[sh[j],sh[i]]}
+  d.drawLinks=sh;
+  const pc=new Map();L.forEach(([a,b])=>{const x=d.F[a],y=d.F[b];if(x===y)return;const k=Math.min(x,y)*100+Math.max(x,y);pc.set(k,(pc.get(k)||0)+1)});
+  let bk=-1,bv=0;pc.forEach((v,k)=>{if(v>bv){bv=v;bk=k}});
+  d.bridge=bk<0?null:{a:folders[Math.floor(bk/100)],b:folders[bk%100],n:bv};
+  return d;
+}
+
+/* ---------- particles ---------- */
+let X,Y,Z,TX,TY,TZ,SP,PH,SZ,DX,DY,BORN,DIM;
+let BI=[],BC=[];
+function syncParticles(posMap,now,spawn){
+  const n=D.N,mk=()=>new Float32Array(n);
+  const nx=mk(),ny=mk(),nz=mk();BORN=mk();SP=mk();PH=mk();SZ=mk();DX=mk();DY=mk();TX=mk();TY=mk();TZ=mk();DIM=new Uint8Array(n);
+  const rr=mulberry32(4);
+  for(let i=0;i<n;i++){
+    const o=posMap&&posMap.get(D.notes[i].id);
+    if(o){nx[i]=o[0];ny[i]=o[1];nz[i]=o[2];BORN[i]=-1e9}
+    else{nx[i]=spawn.x+gf(rr(),rr())*(posMap?3:14);ny[i]=spawn.y+gf(rr(),rr())*(posMap?3:14);nz[i]=0;BORN[i]=posMap?now:-1e9}
+    SP[i]=0.035+0.07*D.R3[i];PH[i]=D.R[i]*6.28;
+    SZ[i]=1.5+Math.min(2.6,D.deg[i]*0.38);
+  }
+  X=nx;Y=ny;Z=nz;
+  rebuildBuckets();
+}
+const PAL=['#d6f26b','#b6e35a','#e9f5a0','#8fd67a','#6fcf9a','#f3f7d0','#c4ef7a','#a3e8b0','#9d8cff','#7fb7ff','#eef2e6','#cfe86f','#5fd0b5','#e0ff8a','#b7a6ff','#a5d96a','#8de0c0','#d8f08a','#c9c2ff','#bfe6a0'];
+let colMode='folder';
+function rebuildBuckets(){
+  const n=D.N;let nb,idf,cols;
+  if(colMode==='folder'){nb=D.folders.length;idf=i=>D.F[i];cols=PAL.slice(0,nb)}
+  else if(colMode==='tag'){nb=D.tags.length;idf=i=>D.TG[i];cols=PAL.slice(0,nb).reverse()}
+  else{nb=10;idf=i=>Math.min(9,Math.floor(D.mo[i]/D.M*10));cols=[];for(let k=0;k<10;k++){const t=k/9,a=[74,92,150],b=[214,245,104];cols.push('rgb('+a.map((v,q)=>Math.round(v+(b[q]-v)*t)).join(',')+')')}}
+  BI=Array.from({length:nb},()=>[]);BC=cols;
+  for(let i=0;i<n;i++)BI[idf(i)].push(i);
+}
+
+/* ---------- layout engine ---------- */
+let ordMode='folder';
+function grpSort(a){
+  const {F,W,R}=D;
+  if(ordMode==='new')a.sort((x,y)=>y-x);
+  else if(ordMode==='old')a.sort((x,y)=>x-y);
+  else if(ordMode==='folder')a.sort((x,y)=>F[x]-F[y]||x-y);
+  else if(ordMode==='words')a.sort((x,y)=>W[y]-W[x]);
+  else a.sort((x,y)=>R[x]-R[y]);
+  return a;
+}
+const xs=()=>new Float32Array(D.N);
+const mlabel=m=>MON[(D.sm+m)%12]+' '+(D.sy+Math.floor((D.sm+m)/12));
+const ttl=i=>D.notes[i].title;
+function res(tx,ty,o){return Object.assign({tx,ty,tz:null,labels:[],shapes:[],links:true,bend:0.15,maxLinks:700,info:''},o)}
+function interp(arr,tf){const M=arr.length,p=tf*M-0.5,a=clamp(Math.floor(p),0,M-1),b=Math.min(M-1,a+1),f=clamp(p-a,0,1);return arr[a]*(1-f)+arr[b]*f}
+function smoothed(vals){return vals.map((v,i)=>((vals[i-1]??v)+v*2+(vals[i+1]??v))/4)}
+function stacks(S,groups,labelFn,fill){
+  const n=groups.length,slot=(S.hw*2-60)/n,colW=slot*fill,Hh=S.hh*2-80,bottom=S.cy+S.hh-30,x0=S.cx-S.hw+30;
+  let mx=1;groups.forEach(g=>mx=Math.max(mx,g.length));
+  const s=clamp(Math.sqrt(colW*Hh*0.9/mx),1.3,4.2),cols=Math.max(1,Math.floor(colW/s)),tx=xs(),ty=xs(),labels=[];
+  groups.forEach((g,gi)=>{
+    const c0=x0+gi*slot+(slot-cols*s)/2;
+    grpSort(g.slice()).forEach((i,k)=>{tx[i]=c0+(k%cols+0.5)*s;ty[i]=bottom-(Math.floor(k/cols)+0.5)*s});
+    const L=labelFn(gi,g);if(L)labels.push(Object.assign({x:x0+gi*slot+slot/2,y:bottom+14,al:'center',sz:9,a:.55},L,{y:bottom+14+(L.dy||0)}));
+  });
+  return {tx,ty,labels};
+}
+function tm(items,x,y,w,h,out){
+  if(!items.length)return;if(items.length===1){out.push(Object.assign({},items[0],{x,y,w,h}));return}
+  const tot=items.reduce((a,b)=>a+b.n,0);let acc=0,k=0;
+  while(k<items.length-1&&acc+items[k].n<tot/2)acc+=items[k++].n;
+  if(k===0){acc=items[0].n;k=1}
+  const A=items.slice(0,k),B=items.slice(k),fa=acc/tot;
+  if(w>=h){tm(A,x,y,w*fa,h,out);tm(B,x+w*fa,y,w*(1-fa),h,out)}else{tm(A,x,y,w,h*fa,out);tm(B,x,y+h*fa,w,h*(1-fa),out)}
+}
+const LAY={};
+
+LAY.anatomy=S=>{
+  const {N,ordDeg,R,R2,G1,G2}=D,tx=xs(),ty=xs(),tz=xs();
+  const Hh=Math.min(S.hh*0.96,S.hw*1.7),top=S.cy-Hh,bot=S.cy+Hh,bx=S.cx,by=top+Hh*0.27,rx=Hh*0.21,ry=Hh*0.18,sTop=by+ry*0.75,sLen=bot-sTop-Hh*0.04;
+  const rr=mulberry32(5),NN=34,ner=[];
+  for(let k=0;k<NN;k++){
+    const s=0.03+0.9*Math.pow(k/(NN-1),1.2),side=k%2?1:-1,py=sTop+s*sLen,reach=Hh*(0.10+0.46*Math.sin(Math.PI*clamp(s*1.1+0.08,0,1))*(0.65+0.35*rr()));
+    ner.push({x0:bx,y0:py,cx:bx+side*reach*0.95,cy:py-Hh*0.06*(1-s)+Hh*0.02,ex:bx+side*reach*(0.55+0.5*rr()),ey:py+Hh*(0.14+0.30*rr())*(1-0.45*s),side});
+  }
+  const nb=Math.floor(N*0.2),ns=Math.floor(N*0.18);
+  for(let q=0;q<N;q++){
+    const i=ordDeg[q];
+    if(q<nb){const a=R[i]*6.2832,rad=Math.sqrt(R2[i]),lobe=1+0.10*Math.sin(a*6+0.5)+0.05*Math.sin(a*11);tx[i]=bx+rx*rad*Math.cos(a)*lobe;ty[i]=by+ry*rad*Math.sin(a)*lobe;tz[i]=G1[i]*rx*0.45}
+    else if(q<nb+ns){const u=R2[i];tx[i]=bx+G1[i]*2.2+Math.sin(u*14)*2.5;ty[i]=sTop+u*sLen;tz[i]=G2[i]*3}
+    else{const n=ner[Math.floor(R[i]*NN)],u=Math.pow(R2[i],0.85),v=1-u,sd=0.7+u*4.2;
+      tx[i]=v*v*n.x0+2*v*u*n.cx+u*u*n.ex+G1[i]*sd;ty[i]=v*v*n.y0+2*v*u*n.cy+u*u*n.ey+G2[i]*sd;tz[i]=n.side*u*Hh*0.12+G1[i]*3}
+  }
+  const labels=[];for(let k=0;k<7&&k<N;k++){const i=ordDeg[k];labels.push({x:tx[i]+10,y:ty[i]-5,text:ttl(i),sz:9,a:.5})}
+  return res(tx,ty,{tz,labels,bend:0.12,info:fmt(N)+' notes drawn as a nervous system. The most-linked notes gather in the brain, the rest run down the spine and out along the nerves.'});
+};
+LAY.grid=S=>{
+  const {M,F,mo}=D,nF=D.folders.length,tx=xs(),ty=xs(),gw=S.hw*2-90,gh=S.hh*2-70,x0=S.cx-S.hw+80,y0=S.cy-S.hh+16,cw=gw/M,chh=gh/nF;
+  const cells=new Map();for(let i=0;i<D.N;i++){const k=F[i]*M+mo[i];(cells.get(k)||cells.set(k,[]).get(k)).push(i)}
+  cells.forEach((arr,k)=>{
+    const f=Math.floor(k/M),m=k%M,n=arr.length,s=Math.min(3,Math.sqrt((cw-1)*(chh-2)/n)),cols=Math.max(1,Math.floor((cw-1)/s));
+    grpSort(arr).forEach((i,q)=>{tx[i]=x0+m*cw+0.5+(q%cols+0.5)*s;ty[i]=y0+(f+1)*chh-1-(Math.floor(q/cols)+0.5)*s});
+  });
+  const labels=[],shapes=[];
+  D.folders.forEach((n,f)=>{labels.push({x:x0-8,y:y0+(f+0.55)*chh,text:n,al:'end',sz:9,a:.55,c:D.byFolder[f].length});shapes.push({t:'line',x1:x0,y1:y0+(f+1)*chh,x2:x0+gw,y2:y0+(f+1)*chh,a:.1})});
+  for(let m=0;m<M;m+=12)labels.push({x:x0+m*cw,y:y0+gh+14,text:String(D.sy+Math.floor((D.sm+m)/12)),sz:9,a:.55});
+  return res(tx,ty,{labels,shapes,links:false,info:'Folders down, months across. Each dot is a note, stacked in its folder-month cell.'});
+};
+LAY.ribbon=S=>{
+  const {N,TF,mo,F,G1,M}=D,tx=xs(),ty=xs(),x0=S.cx-S.hw+30,w=S.hw*2-60,cnt=D.byMonth.map(a=>a.length),mx=Math.max(...cnt),nF=D.folders.length;
+  for(let i=0;i<N;i++){const t=TF[i],wave=Math.sin(t*Math.PI*5)*S.hh*0.30+Math.sin(t*Math.PI*11+1)*S.hh*0.08,th=S.hh*0.12*(0.4+cnt[mo[i]]/mx*0.9);tx[i]=x0+t*w;ty[i]=S.cy+wave+(F[i]/nF-0.5)*th*2+G1[i]*th*0.12}
+  const labels=[];for(let m=0;m<M;m+=12)labels.push({x:x0+m/M*w,y:S.cy+S.hh-6,text:String(D.sy+Math.floor((D.sm+m)/12)),sz:9,a:.5});
+  return res(tx,ty,{labels,bend:0.2,info:'Time runs left to right. The ribbon thickens in busy months and each layer is a folder.'});
+};
+LAY.wheel=S=>{
+  const {M,byMonth,R2,R3}=D,R=Math.min(S.hw,S.hh)*0.9,r0=R*0.26,r1=R,tx=xs(),ty=xs(),labels=[],shapes=[];
+  let mx=1;for(let m=0;m<M;m++)mx=Math.max(mx,byMonth[m].length);
+  for(let m=0;m<M;m++){
+    grpSort(byMonth[m].slice()).forEach((i,k)=>{const a=-Math.PI/2+(m+0.08+0.84*R3[i])/M*6.2832,rad=r0+Math.pow(Math.min(1,(k+R2[i])/mx),0.6)*(r1-r0)*0.97;tx[i]=S.cx+Math.cos(a)*rad;ty[i]=S.cy+Math.sin(a)*rad});
+    if(m%Math.max(1,Math.round(M/24))===0){const a=-Math.PI/2+(m+0.5)/M*6.2832,left=Math.cos(a)<0;labels.push({x:S.cx+Math.cos(a)*(r1+8),y:S.cy+Math.sin(a)*(r1+8),text:mlabel(m),rot:left?a+Math.PI:a,al:left?'end':'start',sz:8,a:.5})}
+  }
+  shapes.push({t:'circle',x:S.cx,y:S.cy,r:r0*0.86,a:.5},{t:'circle',x:S.cx,y:S.cy,r:r0*0.6,a:.25},{t:'circle',x:S.cx,y:S.cy,r:r0*0.4,a:.15});
+  return res(tx,ty,{labels,shapes,links:false,info:'One spoke per month. Spoke length is how many notes you made that month.'});
+};
+LAY.spheres=S=>{
+  const tx=xs(),ty=xs(),gs=D.folders.map((n,f)=>({f,n:D.byFolder[f].length,r:Math.sqrt(D.byFolder[f].length)})).filter(g=>g.n>0).sort((a,b)=>b.n-a.n),pl=[];
+  gs.forEach((g,gi)=>{
+    if(gi===0){g.x=0;g.y=0;pl.push(g);return}
+    let done=false;
+    for(let rad=0;rad<4000&&!done;rad+=1.5)for(let a=0;a<360&&!done;a+=7){
+      const x=rad*Math.cos(a*0.01745),y=rad*Math.sin(a*0.01745);
+      if(pl.every(p=>Math.hypot(p.x-x,p.y-y)>=p.r+g.r+3)){g.x=x;g.y=y;done=true}
+    }
+    pl.push(g);
+  });
+  let x1=1e9,x2=-1e9,y1=1e9,y2=-1e9;pl.forEach(p=>{x1=Math.min(x1,p.x-p.r);x2=Math.max(x2,p.x+p.r);y1=Math.min(y1,p.y-p.r);y2=Math.max(y2,p.y+p.r)});
+  const sc=Math.min(S.hw*1.84/(x2-x1),S.hh*1.8/(y2-y1)),ox=S.cx-(x1+x2)/2*sc,oy=S.cy-(y1+y2)/2*sc,labels=[],shapes=[];
+  pl.forEach(p=>{
+    const cx=ox+p.x*sc,cy=oy+p.y*sc,rad=p.r*sc,arr=grpSort(D.byFolder[p.f].slice()),n=arr.length;
+    arr.forEach((i,k)=>{const rr=rad*Math.sqrt((k+0.5)/n)*0.94,a=k*2.39996;tx[i]=cx+Math.cos(a)*rr;ty[i]=cy+Math.sin(a)*rr});
+    shapes.push({t:'circle',x:cx,y:cy,r:rad,a:.22});
+    labels.push({x:cx,y:cy-rad-7,text:D.folders[p.f],al:'center',sz:9,a:.6,c:n});
+  });
+  return res(tx,ty,{labels,shapes,links:false,info:'One bubble per folder, sized by how many notes it holds.'});
+};
+LAY.strata=S=>{
+  const {N,TF,F,R2,M}=D,nF=D.folders.length,tx=xs(),ty=xs(),x0=S.cx-S.hw+80,w=S.hw*2-100,lane=(S.hh*2-70)/nF,y0=S.cy-S.hh+16,labels=[],shapes=[];
+  for(let i=0;i<N;i++){tx[i]=x0+TF[i]*w;ty[i]=y0+(F[i]+0.5)*lane+(R2[i]-0.5)*lane*0.7}
+  D.folders.forEach((n,f)=>{labels.push({x:x0-8,y:y0+(f+0.55)*lane,text:n,al:'end',sz:9,a:.55,c:D.byFolder[f].length});shapes.push({t:'line',x1:x0,y1:y0+(f+1)*lane,x2:x0+w,y2:y0+(f+1)*lane,a:.07})});
+  for(let m=0;m<M;m+=12)labels.push({x:x0+m/M*w,y:y0+nF*lane+14,text:String(D.sy+Math.floor((D.sm+m)/12)),sz:9,a:.55});
+  return res(tx,ty,{labels,shapes,links:false,info:'One lane per folder. Bright bursts are the months you went all in.'});
+};
+LAY.clusters=S=>{
+  const {N,TG,G1,G2}=D,R=Math.min(S.hw,S.hh)*0.92,tx=xs(),ty=xs(),labels=[],shapes=[];
+  const ord=D.tags.map((_,t)=>t).sort((a,b)=>D.byTag[b].length-D.byTag[a].length).filter(t=>D.byTag[t].length>0),pos=[];
+  ord.forEach((t,k)=>{const a=k*2.39996,rad=R*0.205*Math.sqrt(k+0.6)*(S.hw>S.hh?1.0:1);pos[t]={x:S.cx+Math.cos(a)*rad*(S.hw/S.hh>1.3?1.35:1),y:S.cy+Math.sin(a)*rad}});
+  for(let i=0;i<N;i++){const p=pos[TG[i]],sd=5+Math.sqrt(D.byTag[TG[i]].length)*0.5;tx[i]=p.x+G1[i]*sd;ty[i]=p.y+G2[i]*sd}
+  const pc=new Map();D.links.forEach(([a,b])=>{const x=TG[a],y=TG[b];if(x===y)return;const k=Math.min(x,y)*100+Math.max(x,y);pc.set(k,(pc.get(k)||0)+1)});
+  [...pc.entries()].sort((a,b)=>b[1]-a[1]).slice(0,22).forEach(([k,v])=>{const a=pos[Math.floor(k/100)],b=pos[k%100];shapes.push({t:'line',x1:a.x,y1:a.y,x2:b.x,y2:b.y,a:Math.min(.35,.05+v*.012)})});
+  ord.forEach(t=>labels.push({x:pos[t].x,y:pos[t].y+5+Math.sqrt(D.byTag[t].length)*1.1+10,text:'#'+D.tags[t],al:'center',sz:9,a:.6,c:D.byTag[t].length}));
+  return res(tx,ty,{labels,shapes,info:'Notes grouped by their main tag. Lines join tags that link to each other most.'});
+};
+LAY.folders=S=>{
+  const tx=xs(),ty=xs(),items=D.folders.map((n,f)=>({f,n:D.byFolder[f].length})).filter(g=>g.n>0).sort((a,b)=>b.n-a.n),out=[],labels=[],shapes=[];
+  tm(items,S.cx-S.hw+6,S.cy-S.hh+6,S.hw*2-12,S.hh*2-12,out);
+  out.forEach(r=>{
+    const arr=grpSort(D.byFolder[r.f].slice()),n=arr.length,cols=Math.max(1,Math.ceil(Math.sqrt(n*(r.w-6)/Math.max(10,r.h-20)))),rows=Math.ceil(n/cols),cw=(r.w-8)/cols,chh=(r.h-22)/rows;
+    arr.forEach((i,k)=>{tx[i]=r.x+4+(k%cols+0.5)*cw;ty[i]=r.y+18+(Math.floor(k/cols)+0.5)*chh});
+    shapes.push({t:'rect',x:r.x+2,y:r.y+2,w:r.w-4,h:r.h-4,a:.2});
+    labels.push({x:r.x+6,y:r.y+13,text:D.folders[r.f],sz:9,a:.7,c:n});
+  });
+  return res(tx,ty,{labels,shapes,links:false,info:'A treemap. Each box is a folder, sized by note count.'});
+};
+LAY.stream=S=>{
+  const {N,M,TF,F,R2}=D,nF=D.folders.length,x0=S.cx-S.hw+40,w=S.hw*2-110,tx=xs(),ty=xs(),labels=[];
+  const sm=D.folders.map((_,f)=>{const c=new Array(M).fill(0);D.byFolder[f].forEach(i=>c[D.mo[i]]++);return smoothed(c)});
+  const tot=Array.from({length:M},(_,m)=>sm.reduce((a,c)=>a+c[m],0)),sc=S.hh*1.55/Math.max(...tot),lo=[],hi=[];
+  for(let f=0;f<nF;f++){lo.push([]);hi.push([])}
+  for(let m=0;m<M;m++){let c=-tot[m]/2;for(let f=0;f<nF;f++){lo[f].push(c);c+=sm[f][m];hi[f].push(c)}}
+  for(let i=0;i<N;i++){const f=F[i],a=interp(lo[f],TF[i]),b=interp(hi[f],TF[i]);tx[i]=x0+TF[i]*w;ty[i]=S.cy+(a+(b-a)*R2[i])*sc}
+  for(let f=0;f<nF;f++){const a=hi[f][M-1],b=lo[f][M-1];if(a-b>tot[M-1]*0.04)labels.push({x:x0+w+8,y:S.cy+(a+b)/2*sc,text:D.folders[f],sz:9,a:.6})}
+  for(let m=0;m<M;m+=12)labels.push({x:x0+m/M*w,y:S.cy+S.hh-6,text:String(D.sy+Math.floor((D.sm+m)/12)),sz:9,a:.5});
+  return res(tx,ty,{labels,bend:0.25,info:'A streamgraph. Each colour band is a folder and its thickness is how much you wrote in it that month.'});
+};
+LAY.chord=S=>{
+  const {R2,R3}=D,R=Math.min(S.hw,S.hh)*0.76,nF=D.folders.length,gap=0.06,avail=6.2832-gap*nF,tx=xs(),ty=xs(),labels=[];
+  let a=-Math.PI/2;
+  D.folders.forEach((nm,f)=>{
+    const g=D.byFolder[f],span=avail*g.length/D.N;
+    g.forEach((i,k)=>{const an=a+span*(k+0.5)/g.length,rad=R+(R2[i]-0.5)*14;tx[i]=S.cx+Math.cos(an)*rad;ty[i]=S.cy+Math.sin(an)*rad});
+    if(g.length){const am=a+span/2,left=Math.cos(am)<0;labels.push({x:S.cx+Math.cos(am)*(R+22),y:S.cy+Math.sin(am)*(R+22),text:nm,rot:left?am+Math.PI:am,al:left?'end':'start',sz:9,a:.6,c:g.length})}
+    a+=span+gap;
+  });
+  return res(tx,ty,{labels,bend:0.92,maxLinks:1400,info:'Folders around a ring. Each curve is a link between two notes, so thick bundles show which folders talk to each other.'});
+};
+LAY.clock=S=>{
+  const {N,hr,dow,R2,R3}=D,R=Math.min(S.hw,S.hh)*0.88,r0=R*0.2,r1=R,tx=xs(),ty=xs(),labels=[],shapes=[];
+  for(let i=0;i<N;i++){const a=(hr[i]+R3[i])/24*6.2832-Math.PI/2,rad=r0+(dow[i]+R2[i]*0.9)/7*(r1-r0);tx[i]=S.cx+Math.cos(a)*rad;ty[i]=S.cy+Math.sin(a)*rad}
+  for(let h=0;h<24;h+=3){const a=(h+0.5)/24*6.2832-Math.PI/2;labels.push({x:S.cx+Math.cos(a)*(r1+14),y:S.cy+Math.sin(a)*(r1+14),text:String(h).padStart(2,'0')+':00',al:'center',sz:9,a:.55})}
+  for(let d=0;d<=7;d++){shapes.push({t:'circle',x:S.cx,y:S.cy,r:r0+d/7*(r1-r0),a:.1});if(d<7)labels.push({x:S.cx+3,y:S.cy-(r0+(d+0.5)/7*(r1-r0)),text:DOW[d],sz:7,a:.35})}
+  return res(tx,ty,{labels,shapes,links:false,info:'Hour of day around the clock, weekday by ring from Monday in the middle to Sunday outside.'});
+};
+LAY.calendar=S=>{
+  const {yr,wk,dow}=D,Y=D.Y,tx=xs(),ty=xs(),rowH=(S.hh*2-70)/Y,ch=(rowH-10)/7,cw=(S.hw*2-100)/54,x0=S.cx-S.hw+60,cells=new Map(),labels=[];
+  for(let i=0;i<D.N;i++){const k=(yr[i]*54+wk[i])*7+dow[i];(cells.get(k)||cells.set(k,[]).get(k)).push(i)}
+  cells.forEach((arr,k)=>{
+    const d=k%7,w=Math.floor(k/7)%54,y=Math.floor(k/7/54),s=Math.min(3,Math.sqrt((cw-1)*(ch-1)/arr.length)),cols=Math.max(1,Math.floor((cw-1)/s));
+    grpSort(arr).forEach((i,q)=>{tx[i]=x0+w*cw+0.5+(q%cols+0.5)*s;ty[i]=S.cy-S.hh+36+y*rowH+d*ch+ch-(Math.floor(q/cols)+0.5)*s});
+  });
+  for(let y=0;y<Y;y++)labels.push({x:x0-8,y:S.cy-S.hh+36+y*rowH+3.5*ch,text:String(D.sy+y),al:'end',sz:9,a:.55});
+  return res(tx,ty,{labels,links:false,info:'One block per day, a row of weeks for every year. Busy days pile up.'});
+};
+LAY.waves=S=>{
+  const {N,M,TF,F,R2}=D,nF=D.folders.length,x0=S.cx-S.hw+90,w=S.hw*2-110,lane=(S.hh*2-70)/nF,y0=S.cy-S.hh+30,tx=xs(),ty=xs(),labels=[],shapes=[];
+  const sm=D.folders.map((_,f)=>{const c=new Array(M).fill(0);D.byFolder[f].forEach(i=>c[D.mo[i]]++);return smoothed(c)}),mx=Math.max(...sm.map(a=>Math.max(...a))),amp=lane*2.1;
+  for(let i=0;i<N;i++){const f=F[i],h=interp(sm[f],TF[i])/mx;tx[i]=x0+TF[i]*w;ty[i]=y0+(f+1)*lane-R2[i]*h*amp}
+  D.folders.forEach((nm,f)=>{
+    const base=y0+(f+1)*lane,pts=[];for(let m=0;m<=M;m++){const t=m/M;pts.push([x0+t*w,base-interp(sm[f],Math.min(0.9999,t))/mx*amp])}
+    shapes.push({t:'poly',pts,a:.3},{t:'line',x1:x0,y1:base,x2:x0+w,y2:base,a:.08});
+    labels.push({x:x0-8,y:base-4,text:nm,al:'end',sz:9,a:.55,c:D.byFolder[f].length});
+  });
+  for(let m=0;m<M;m+=12)labels.push({x:x0+m/M*w,y:y0+nF*lane+14,text:String(D.sy+Math.floor((D.sm+m)/12)),sz:9,a:.55});
+  return res(tx,ty,{labels,shapes,links:false,info:'One wave per folder. The height is how active that folder was over time.'});
+};
+LAY.columns=S=>{
+  const g=D.byFolder.map(a=>a.slice()),o=stacks(S,g,(gi,a)=>a.length?{text:D.folders[gi],c:a.length,dy:(gi%2)*13}:null,0.72);
+  return res(o.tx,o.ty,{labels:o.labels,links:false,info:'One column per folder, stacked from the bottom.'});
+};
+LAY.bars=S=>{
+  const g=D.byMonth.map(a=>a.slice()),o=stacks(S,g,(gi)=>gi%12===(12-D.sm)%12||gi===0?{text:mlabel(gi)}:null,0.8);
+  return res(o.tx,o.ty,{labels:o.labels,links:false,info:'Notes per month. Each bar is striped by folder.'});
+};
+LAY.ranks=S=>{
+  const {TG}=D,groups=D.tags.map(()=>[]);for(let i=0;i<D.N;i++)groups[TG[i]].push(i);
+  const ord=groups.map((_,t)=>t).filter(t=>groups[t].length>0).sort((a,b)=>groups[b].length-groups[a].length),nr=ord.length,rowH=(S.hh*2-70)/nr,x0=S.cx-S.hw+110,Wmax=S.hw*2-160,mx=groups[ord[0]].length;
+  const s=clamp(Math.sqrt(Wmax*(rowH-3)/mx)*0.95,1.2,4.2),sub=Math.max(1,Math.floor((rowH-3)/s)),tx=xs(),ty=xs(),labels=[];
+  ord.forEach((t,r)=>{
+    const y=S.cy-S.hh+30+r*rowH;
+    grpSort(groups[t].slice()).forEach((i,k)=>{tx[i]=x0+Math.floor(k/sub)*s+s/2;ty[i]=y+1.5+(k%sub+0.5)*s});
+    labels.push({x:x0-8,y:y+rowH*0.6,text:'#'+D.tags[t],al:'end',sz:9,a:.6,c:groups[t].length});
+  });
+  return res(tx,ty,{labels,links:false,info:'Tags ranked by how many notes use them as their main tag.'});
+};
+const FORMS=['anatomy','grid','ribbon','wheel','spheres','strata','clusters','folders'],ANS=['stream','chord','clock','calendar','waves','columns','bars','ranks'],ALL=FORMS.concat(ANS);
+const NM={anatomy:'Anatomy',grid:'Grid',ribbon:'Ribbon',wheel:'Wheel',spheres:'Spheres',strata:'Strata',clusters:'Clusters',folders:'Folders',stream:'Stream',chord:'Chord',clock:'Clock',calendar:'Calendar',waves:'Waves',columns:'Columns',bars:'Bars',ranks:'Ranks'};
+
+/* ---------- state ---------- */
+let mode='anatomy',lay=null,prevDecor=null,layT0=0,S=null,panelOpen=true;
+let linksOn=true,countsOn=true,densMul=1.1,query='',yFilter=null,fFilter=null,focusI=-1,hoverI=-1,tagging=false;
+let vx=0,vy=0,vk=1,tv={x:0,y:0,k:1};
+const mouse={x:0,y:0,in:false,down:false,moved:0};
+let tourT=null;
+
+function stageRect(){const side=W>900?(panelOpen?436:176):0,x0=side+8,x1=W-16,y0=40,y1=H-34;return{cx:(x0+x1)/2,cy:(y0+y1)/2,hw:(x1-x0)/2,hh:(y1-y0)/2}}
+const EMPTY='No notes yet. Use + Add to import notes or a Claude export, or Write to start one.';
+function relayout(fade){
+  S=stageRect();
+  const old=lay;
+  lay=D.N?LAY[mode](S):res(xs(),xs(),{links:false,labels:[{x:S.cx,y:S.cy,text:EMPTY,al:'center',sz:11,a:.6}],info:EMPTY});
+  if(fade){prevDecor=old?{labels:old.labels,shapes:old.shapes}:null;layT0=performance.now()}
+  TX.set(lay.tx);TY.set(lay.ty);if(lay.tz)TZ.set(lay.tz);else TZ.fill(0);
+  $('#info').textContent=lay.info;
+}
+function setMode(m,fromUser){
+  if(!LAY[m])return;mode=m;relayout(true);tv={x:0,y:0,k:1};
+  document.querySelectorAll('#forms button,#answers button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  if(fromUser&&tourT)toggleTour(false);
+  try{history.replaceState(null,'','#'+m)}catch(e){}
+}
+function computeDim(){
+  const q=query.trim().toLowerCase();let any=false,hits=0;
+  for(let i=0;i<D.N;i++){
+    let ok=true;
+    if(q&&!askSet){const n=D.notes[i];ok=n.title.toLowerCase().includes(q)||n.folder.toLowerCase().includes(q)||n.tag.toLowerCase().includes(q)}
+    if(ok&&askSet)ok=askSet.has(i);
+    if(ok&&yFilter!==null)ok=(D.sy+D.yr[i])===yFilter||D.yr[i]===yFilter-D.sy;
+    if(ok&&fFilter!==null)ok=D.F[i]===fFilter;
+    DIM[i]=ok?0:1;if(!ok)any=true;else hits++;
+  }
+  anyDim=any;return hits;
+}
+let anyDim=false,askSet=null;
+
+function loadDataset(raw,range,keep){
+  const now=performance.now(),pm=new Map();
+  if(keep&&D)for(let i=0;i<D.N;i++)pm.set(D.notes[i].id,[X[i],Y[i],Z[i]]);
+  D=buildDataset(raw,range);askSet=null;
+  const st=stageRect();
+  syncParticles(keep?pm:null,now,{x:st.cx,y:st.cy});
+  computeDim();relayout(!keep);
+  $('#cnt').textContent=fmt(D.N)+' notes';
+  $('#ans').textContent=D.bridge?'The strongest bridge is between '+D.bridge.a+' and '+D.bridge.b+', '+fmt(D.bridge.n)+' links.':'';
+  buildYears();
+}
+function buildYears(){
+  const el=$('#years');
+  el.innerHTML='<div class="hd"><span>YEARS</span><span>'+fmt(D.N)+'</span></div>'+D.yearCnt.map((c,y)=>'<div class="yr'+(yFilter===D.sy+y?' on':'')+'" data-y="'+(D.sy+y)+'"><span>'+(D.sy+y)+'</span><span>'+fmt(c)+'</span></div>').join('');
+  el.querySelectorAll('.yr').forEach(r=>r.onclick=()=>{const y=+r.dataset.y;yFilter=yFilter===y?null:y;computeDim();buildYears()});
+}
+
+/* ---------- drawing ---------- */
+function resize(){
+  DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
+  if(D)relayout(false);
+}
+function decor(d,al){
+  if(!d||al<=0.01)return;
+  const k=vk;
+  for(const s of d.shapes){
+    ctx.globalAlpha=al;ctx.strokeStyle='rgba(220,235,200,'+(s.a||.2)+')';ctx.lineWidth=0.8/k;ctx.beginPath();
+    if(s.t==='circle')ctx.arc(s.x,s.y,s.r,0,6.2832);
+    else if(s.t==='line'){ctx.moveTo(s.x1,s.y1);ctx.lineTo(s.x2,s.y2)}
+    else if(s.t==='rect')ctx.rect(s.x,s.y,s.w,s.h);
+    else if(s.t==='poly'){s.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]))}
+    ctx.stroke();
+  }
+  ctx.fillStyle='#dfe8d0';ctx.textBaseline='middle';
+  for(const l of d.labels){
+    ctx.globalAlpha=al*(l.a||.6);ctx.font=(l.sz||10)+'px ui-monospace,Menlo,Consolas,monospace';ctx.textAlign=l.al||'start';
+    const t=countsOn&&l.c!=null?l.text+'  '+fmt(l.c):l.text;
+    if(l.rot!==undefined){ctx.save();ctx.translate(l.x,l.y);ctx.rotate(l.rot);ctx.fillText(t,0,0);ctx.restore()}
+    else ctx.fillText(t,l.x,l.y);
+  }
+  ctx.globalAlpha=1;
+}
+let rotA=0,lastNow=0,started=false;
+const gc=$('#globe'),gx=gc.getContext('2d'),gpts=[];
+for(let i=0;i<90;i++){const y=1-2*(i+0.5)/90,r=Math.sqrt(1-y*y),a=i*2.39996;gpts.push([Math.cos(a)*r,y,Math.sin(a)*r])}
+function drawGlobe(now){
+  if(gc.offsetParent===null)return;
+  gx.clearRect(0,0,128,128);const t=now*0.0004,c=Math.cos(t),s=Math.sin(t);
+  for(const p of gpts){const x=p[0]*c+p[2]*s,z=-p[0]*s+p[2]*c;gx.fillStyle='rgba(220,235,200,'+(0.2+0.6*(z+1)/2)+')';gx.fillRect(64+x*52-1,64+p[1]*52-1,2.2,2.2)}
+}
+function frame(now){
+  requestAnimationFrame(frame);
+  if(!D)return;
+  started=true;
+  vx+=(tv.x-vx)*0.14;vy+=(tv.y-vy)*0.14;vk+=(tv.k-vk)*0.14;
+  rotA+=((mode==='anatomy'?1:0)-rotA)*0.05;
+  const sn=Math.sin(Math.sin(now*0.00035)*0.55)*rotA,n=D.N;
+  const mw=mouse.in&&!mouse.down?[(mouse.x-vx)/vk,(mouse.y-vy)/vk]:null,rad=70/vk;
+  for(let i=0;i<n;i++){
+    const sp=SP[i];X[i]+=(TX[i]-X[i])*sp;Y[i]+=(TY[i]-Y[i])*sp;Z[i]+=(TZ[i]-Z[i])*sp;
+    let x=X[i]+Z[i]*sn+Math.sin(now*0.0009+PH[i])*0.45,y=Y[i]+Math.cos(now*0.0011+PH[i]*1.7)*0.45;
+    if(mw){const ax=x-mw[0],ay=y-mw[1],d2=ax*ax+ay*ay;if(d2<rad*rad&&d2>0.01){const d=Math.sqrt(d2),p=(1-d/rad)*8;x+=ax/d*p;y+=ay/d*p}}
+    DX[i]=x;DY[i]=y;
+  }
+  ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);
+  ctx.setTransform(DPR*vk,0,0,DPR*vk,DPR*vx,DPR*vy);
+  const age=now-layT0;
+  decor(prevDecor,1-clamp(age/200,0,1));
+  decor(lay,clamp((age-250)/500,0,1));
+  /* links */
+  if(linksOn&&lay.links){
+    const ml=Math.min(lay.maxLinks,D.drawLinks.length),b=lay.bend;
+    ctx.globalAlpha=1;ctx.strokeStyle=lay.bend>0.5?'rgba(150,140,255,.11)':'rgba(150,140,255,.17)';ctx.lineWidth=0.6/vk;ctx.beginPath();
+    for(let q=0;q<ml;q++){const l=D.drawLinks[q],a=l[0],c=l[1];if(DIM[a]||DIM[c])continue;
+      const mx=(DX[a]+DX[c])/2,my=(DY[a]+DY[c])/2;ctx.moveTo(DX[a],DY[a]);ctx.quadraticCurveTo(mx+(S.cx-mx)*b,my+(S.cy-my)*b,DX[c],DY[c])}
+    ctx.stroke();
+  }
+  /* particles */
+  ctx.globalCompositeOperation='lighter';
+  const sz=densMul;
+  for(let b=0;b<BI.length;b++){
+    const arr=BI[b];ctx.fillStyle=BC[b];ctx.globalAlpha=0.82;ctx.beginPath();
+    for(let q=0;q<arr.length;q++){const i=arr[q];if(DIM[i])continue;let s=SZ[i]*sz;const ba=now-BORN[i];if(ba<2200)s*=1+5*(1-ba/2200);ctx.rect(DX[i]-s/2,DY[i]-s/2,s,s)}
+    ctx.fill();
+  }
+  if(anyDim){
+    ctx.fillStyle='#8a9080';ctx.globalAlpha=0.06;ctx.beginPath();
+    for(let i=0;i<n;i++)if(DIM[i])ctx.rect(DX[i]-0.7,DY[i]-0.7,1.4,1.4);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation='source-over';
+  /* hover / focus */
+  const hi=hoverI>=0?hoverI:focusI;
+  if(hi>=0&&hi<n){
+    ctx.globalAlpha=1;ctx.strokeStyle='rgba(190,180,255,.55)';ctx.lineWidth=0.8/vk;ctx.beginPath();
+    for(const j of D.adj[hi]){ctx.moveTo(DX[hi],DY[hi]);ctx.lineTo(DX[j],DY[j])}
+    ctx.stroke();
+    ctx.fillStyle='#fff';ctx.beginPath();for(const j of D.adj[hi])ctx.rect(DX[j]-1.6,DY[j]-1.6,3.2,3.2);ctx.fill();
+    ctx.strokeStyle='#fff';ctx.lineWidth=1.2/vk;ctx.beginPath();ctx.arc(DX[hi],DY[hi],6+Math.sin(now*0.006)*1.5,0,6.2832);ctx.stroke();
+  }
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  drawGlobe(now);
+}
+
+/* ---------- interaction ---------- */
+const tip=$('#tip');
+function pick(){
+  if(!D||!mouse.in||!started)return-1;
+  let best=-1,bd=100/(1);const lim=Math.max(5,9)*Math.max(5,9);bd=lim;
+  for(let i=0;i<D.N;i++){if(DIM[i])continue;const sx=DX[i]*vk+vx-mouse.x,sy=DY[i]*vk+vy-mouse.y,d=sx*sx+sy*sy;if(d<bd){bd=d;best=i}}
+  return best;
+}
+function showTip(i){
+  if(i<0){tip.style.display='none';return}
+  const n=D.notes[i],dt=new Date(n.t);
+  tip.innerHTML='<b>'+esc(n.title)+'</b><br><span>'+esc(n.folder)+' · '+dt.getUTCDate()+' '+MON[dt.getUTCMonth()]+' '+dt.getUTCFullYear()+'</span><br><span>'+fmt(n.words)+' words · #'+esc(n.tag)+' · '+D.deg[i]+' links</span>';
+  tip.style.display='block';
+  tip.style.left=Math.min(W-270,mouse.x+14)+'px';tip.style.top=Math.min(H-70,mouse.y+14)+'px';
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+cv.addEventListener('pointermove',e=>{
+  const dx=e.clientX-mouse.x,dy=e.clientY-mouse.y;mouse.x=e.clientX;mouse.y=e.clientY;mouse.in=true;
+  if(mouse.down){tv.x+=dx;tv.y+=dy;vx=tv.x;vy=tv.y;mouse.moved+=Math.abs(dx)+Math.abs(dy);hoverI=-1;showTip(-1)}
+  else{hoverI=pick();showTip(hoverI)}
+});
+cv.addEventListener('pointerdown',e=>{mouse.down=true;mouse.moved=0;mouse.x=e.clientX;mouse.y=e.clientY;mouse.in=true;cv.classList.add('drag');try{cv.setPointerCapture(e.pointerId)}catch(_){}});
+cv.addEventListener('pointerup',()=>{mouse.down=false;cv.classList.remove('drag')});
+cv.addEventListener('pointerleave',()=>{mouse.in=false;hoverI=-1;showTip(-1)});
+cv.addEventListener('wheel',e=>{
+  e.preventDefault();const nk=clamp(tv.k*Math.exp(-e.deltaY*0.0015),0.5,10),r=nk/tv.k;
+  tv.x=e.clientX-(e.clientX-tv.x)*r;tv.y=e.clientY-(e.clientY-tv.y)*r;tv.k=nk;vx=tv.x;vy=tv.y;vk=nk;
+},{passive:false});
+cv.addEventListener('dblclick',()=>{tv={x:0,y:0,k:1}});
+cv.addEventListener('click',()=>{if(mouse.moved<4&&hoverI>=0){focusI=hoverI}else if(mouse.moved<4)focusI=-1});
+
+/* panel */
+function mkBtns(el,list){el.innerHTML=list.map(m=>'<button data-m="'+m+'">'+NM[m]+'</button>').join('');el.querySelectorAll('button').forEach(b=>b.onclick=()=>setMode(b.dataset.m,true))}
+mkBtns($('#forms'),FORMS);mkBtns($('#answers'),ANS);
+$('#dens').oninput=e=>{densMul=e.target.value/100};
+$('#ord').onchange=e=>{ordMode=e.target.value;relayout(false)};
+$('#col').onchange=e=>{colMode=e.target.value;tagging=colMode==='tag';$('#bTag').textContent=tagging?'Stop tagging':'Begin tagging';rebuildBuckets()};
+const tog=(id,fn)=>{const el=$(id);el.onclick=()=>{el.classList.toggle('on');fn(el.classList.contains('on'))}};
+tog('#tCounts',v=>countsOn=v);tog('#tLinks',v=>linksOn=v);
+$('#pclose').onclick=()=>setPanel(false);
+function setPanel(v){panelOpen=v;$('#panel').classList.toggle('hide',!v);if(D)relayout(false)}
+$('#menu').onclick=()=>setPanel(!panelOpen);
+$('#bTag').onclick=()=>{tagging=!tagging;colMode=tagging?'tag':'folder';$('#col').value=colMode;$('#bTag').textContent=tagging?'Stop tagging':'Begin tagging';rebuildBuckets()};
+function toggleTour(v){
+  const on=v===undefined?!tourT:v;
+  if(tourT){clearInterval(tourT);tourT=null}
+  if(on)tourT=setInterval(()=>step(1),4200);
+  $('#bTour').textContent=on?'Stop tour':'Auto-tour';
+  document.querySelectorAll('[data-nav=tour]').forEach(b=>b.classList.toggle('on',on));
+}
+function step(d){setMode(ALL[(ALL.indexOf(mode)+d+ALL.length)%ALL.length],false)}
+$('#bTour').onclick=()=>toggleTour();
+const qEl=$('#q');
+const STOP=new Set('the and for with that this what how why are you was have has about from your into can did does when where who which will would should could them they their there than then but not all any some more most just like make made get got want need use used using tell show find give notes note'.split(' '));
+function ask(){
+  const q=qEl.value.trim().toLowerCase();if(!q)return;
+  const toks=q.split(/[^a-z0-9#+.]+/).filter(t=>t.length>2&&!STOP.has(t));
+  if(!toks.length){$('#qinfo').textContent='Try a few more words';return}
+  const sc=new Float32Array(D.N),order=[];
+  for(let i=0;i<D.N;i++){
+    const n=D.notes[i],ti=n.title.toLowerCase(),hay=ti+' '+n.folder.toLowerCase()+' '+n.tag+' '+(n.body||'').toLowerCase();let v=0;
+    for(const t of toks)if(hay.includes(t)){v+=1;if(ti.includes(t))v+=1.5}
+    sc[i]=v;if(v>0)order.push(i);
+  }
+  order.sort((a,b)=>sc[b]-sc[a]||b-a);
+  const top=order.slice(0,150);
+  if(!top.length){askSet=null;query='';computeDim();$('#ans').innerHTML='Nothing in your record touches that yet.';$('#qinfo').textContent='';return}
+  askSet=new Set(top);query='';computeDim();focusI=top[0];
+  const fc={};top.forEach(i=>fc[D.folders[D.F[i]]]=(fc[D.folders[D.F[i]]]||0)+1);
+  const best=Object.entries(fc).sort((a,b)=>b[1]-a[1])[0],dts=top.map(i=>D.notes[i].t),f=t=>{const d=new Date(t);return MON[d.getUTCMonth()]+' '+d.getUTCFullYear()};
+  $('#ans').innerHTML=fmt(order.length)+' entries touch this, mostly in <b>'+esc(best[0])+'</b> ('+best[1]+' of the top '+top.length+'), from '+f(Math.min(...dts))+' to '+f(Math.max(...dts))+'.'+top.slice(0,6).map(i=>'<div class="ai" data-i="'+i+'">'+esc(D.notes[i].title)+'</div>').join('');
+  $('#ans').querySelectorAll('.ai').forEach(r=>r.onclick=()=>{focusI=+r.dataset.i});
+  $('#qinfo').textContent=top.length+' shown · Esc clears';
+  if(!panelOpen)setPanel(true);
+}
+
+qEl.oninput=()=>{askSet=null;query=qEl.value;const h=computeDim();$('#qinfo').textContent=query.trim()?fmt(h)+' of '+fmt(D.N)+' notes match':''};
+document.addEventListener('keydown',e=>{
+  if(e.target===qEl){if(e.key==='Enter'){ask();return}if(e.key==='Escape'){qEl.value='';qEl.oninput();qEl.blur()}return}
+  if(e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  if(e.key==='/'){e.preventDefault();qEl.focus()}
+  else if(e.key==='Escape')closeOv();
+  else if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1);
+  else if(e.key==='t'||e.key==='T')toggleTour();
+  else if(/^[1-9]$/.test(e.key))setMode(ALL[+e.key-1],true);
+});
+
+/* overlays */
+const ov=$('#ov'),ovb=$('#ovb');
+function openOv(html){ovb.innerHTML=html;ov.classList.add('on')}
+function closeOv(){ov.classList.remove('on')}
+ov.addEventListener('click',e=>{if(e.target===ov)closeOv()});
+function noteList(filterIdx){
+  const items=[];for(let i=D.N-1;i>=0&&items.length<400;i--)if(!filterIdx||filterIdx(i))items.push(i);
+  return items.map(i=>{const n=D.notes[i],dt=new Date(n.t);return '<div class="li" data-i="'+i+'"><div>'+esc(n.title)+'</div><span>'+esc(n.folder)+' · '+dt.getUTCDate()+' '+MON[dt.getUTCMonth()]+' '+dt.getUTCFullYear()+'</span></div>'}).join('');
+}
+function showNotes(){
+  openOv('<h3><span>NOTES</span><span style="cursor:pointer" id="x">×</span></h3><input type="text" id="nf" placeholder="Filter notes"><div id="nl">'+noteList()+'</div>');
+  const wire=()=>ovb.querySelectorAll('.li').forEach(r=>r.onclick=()=>{focusI=+r.dataset.i;closeOv()});
+  wire();$('#x').onclick=closeOv;
+  $('#nf').oninput=e=>{const q=e.target.value.toLowerCase();$('#nl').innerHTML=noteList(i=>!q||D.notes[i].title.toLowerCase().includes(q)||D.notes[i].folder.toLowerCase().includes(q));wire()};
+}
+function showLiving(){
+  openOv('<h3><span>LIVING FILES</span><span style="cursor:pointer" id="x">×</span></h3>'+D.folders.map((n,f)=>'<div class="li" data-f="'+f+'"><div>'+esc(n)+'</div><span>'+fmt(D.byFolder[f].length)+' notes</span></div>').join('')+'<div class="li" data-f="-1"><div>Show all folders</div><span></span></div>');
+  $('#x').onclick=closeOv;
+  ovb.querySelectorAll('.li').forEach(r=>r.onclick=()=>{const f=+r.dataset.f;fFilter=f<0?null:f;computeDim();closeOv()});
+}
+function showWrite(){
+  openOv('<h3><span>WRITE · TODAY</span><span style="cursor:pointer" id="x">×</span></h3><textarea id="wt" placeholder="First line becomes the title. Add #tags if you like."></textarea><div style="margin-top:8px">Folder <select id="wf">'+(D.folders.length?D.folders:['Inbox']).map(f=>'<option>'+esc(f)+'</option>').join('')+'</select></div><button class="btn" id="ws">Save note</button><button class="btn" id="wc">Cancel</button>');
+  $('#x').onclick=closeOv;$('#wc').onclick=closeOv;setTimeout(()=>$('#wt').focus(),30);
+  $('#ws').onclick=()=>{
+    const txt=$('#wt').value.trim();if(!txt)return;
+    const first=txt.split('\n')[0].slice(0,60),m=txt.match(/(^|\s)#([a-z][\w-]{1,20})/i);
+    const raw=D.notes.slice();
+    raw.push({id:nextId++,t:Date.now(),folder:$('#wf').value,tag:m?m[2].toLowerCase():'journal',words:txt.split(/\s+/).length,title:first});
+    closeOv();loadDataset(raw,D.N?D.range:null,true);
+    focusI=D.notes.findIndex(n=>n.id===nextId-1);
+  };
+}
+
+function loadJSZip(){return window.JSZip?Promise.resolve():new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/jszip.min.js';sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
+const TOPICS=[[/unreal|ue5|blueprint|niagara|nanite|game|level design|enemy ai|inventory/i,'Game Dev'],[/java|python|maths|math|exam|dlco|assignment|bmsit|lab|college|syllabus|internal assess|\bia\b/i,'College'],[/code|bug|error|html|css|javascript|api|deploy|script|app\b|website/i,'Code'],[/story|lore|character|world|plot|idea/i,'Ideas'],[/laptop|price|buy|budget|money|invoice|gst|tender|quote/i,'Money'],[/email|letter|message|draft|mam\b|professor/i,'Writing']];
+function parseChats(text,raw){
+  let data;try{data=JSON.parse(text)}catch(e){return 0}
+  if(!Array.isArray(data))return 0;let c=0;
+  for(const conv of data){
+    const msgs=conv.chat_messages||conv.messages||[],cname=String(conv.name||'Untitled chat'),w=cname.toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>3&&!STOP.has(x))[0]||'chat';
+    for(const m of msgs){
+      const who=m.sender||m.role;if(who!=='human'&&who!=='user')continue;
+      let t=m.text;if(!t&&Array.isArray(m.content))t=m.content.filter(p=>p&&p.type==='text').map(p=>p.text).join(' ');
+      if(!t)continue;t=String(t).replace(/\s+/g,' ').trim();if(!t)continue;
+      const ts=Date.parse(m.created_at||conv.created_at);if(!ts)continue;
+      const hay=cname+' '+t.slice(0,300),tp=TOPICS.find(x=>x[0].test(hay));
+      raw.push({id:nextId++,t:ts,folder:tp?tp[1]:'Chats',tag:w,words:t.split(' ').length,title:t.slice(0,80),body:(cname+' '+t).slice(0,1500)});c++;
+      if(raw.length>=8000)return c;
+    }
+  }
+  return c;
+}
+function showAdd(){
+  openOv('<h3><span>ADD NOTES</span><span style="cursor:pointer" id="x">×</span></h3><div>Load your own .md or .txt notes, or your Claude chat export (the .zip or its conversations.json). Every message you sent becomes a dot, and the whole picture rebuilds from it. Nothing leaves your browser.</div><button class="btn" id="bf">Choose files</button><button class="btn" id="bd">Choose a folder</button><div class="note" id="am"></div><input type="file" id="fi" multiple accept=".md,.markdown,.txt,.json,.zip" hidden><input type="file" id="fd" webkitdirectory multiple hidden>');
+  $('#x').onclick=closeOv;$('#bf').onclick=()=>$('#fi').click();$('#bd').onclick=()=>$('#fd').click();
+  const go=async fl=>{
+    const files=[...fl].filter(f=>/\.(md|markdown|txt|json|zip)$/i.test(f.name)).slice(0,8000);
+    if(!files.length){$('#am').textContent='No supported files found.';return}
+    $('#am').textContent='Reading '+fmt(files.length)+' file'+(files.length>1?'s':'')+'…';
+    const raw=[];
+    for(const f of files){
+      try{
+        if(/\.zip$/i.test(f.name)){await loadJSZip();const z=await JSZip.loadAsync(f);for(const e of z.file(/(^|\/)conversations\.json$/i))parseChats(await e.async('string'),raw);continue}
+        const txt=await f.text();
+        if(/\.json$/i.test(f.name)){parseChats(txt,raw);continue}
+        const h=txt.match(/^#\s+(.+)$/m),parts=(f.webkitRelativePath||'').split('/'),folder=parts.length>2?parts[1]:(parts.length===2?parts[0]:'Inbox'),tg=txt.match(/(^|\s)#([a-z][\w-]{2,20})/i);
+        raw.push({id:nextId++,t:f.lastModified||Date.now(),folder,tag:tg?tg[2].toLowerCase():folder.toLowerCase(),words:Math.max(1,txt.split(/\s+/).length),title:(h?h[1]:f.name.replace(/\.\w+$/,'')).slice(0,70),body:txt.slice(0,1500)});
+      }catch(_){}
+      if(raw.length>=8000)break;
+    }
+    if(!raw.length){$('#am').textContent='Nothing readable in those files. For Claude chats pick the export .zip or conversations.json.';return}
+    closeOv();yFilter=null;fFilter=null;loadDataset(raw,null,false);
+  };
+  $('#fi').onchange=e=>go(e.target.files);$('#fd').onchange=e=>go(e.target.files);
+}
+function showReview(){
+  if(!D.N){openOv('<h3><span>REVIEW</span><span style="cursor:pointer" id="x">×</span></h3><div class="note">'+EMPTY+'</div>');$('#x').onclick=closeOv;return}
+  const cutoff=D.N*0.5,i=Math.floor(Math.random()*cutoff),n=D.notes[i],dt=new Date(n.t);focusI=i;
+  openOv('<h3><span>REVIEW</span><span style="cursor:pointer" id="x">×</span></h3><div style="font-size:14px;margin-bottom:6px;color:var(--lime)">'+esc(n.title)+'</div><div class="note">'+esc(n.folder)+' · '+dt.getUTCDate()+' '+MON[dt.getUTCMonth()]+' '+dt.getUTCFullYear()+' · '+fmt(n.words)+' words · #'+esc(n.tag)+' · '+D.deg[i]+' links</div><div class="note">It is highlighted on the canvas with its links.</div><button class="btn" id="rk">Keep</button><button class="btn" id="rn">Another</button>');
+  $('#x').onclick=closeOv;$('#rk').onclick=closeOv;$('#rn').onclick=showReview;
+}
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{
+  const k=b.dataset.nav;
+  if(k==='brain'){askSet=null;yFilter=null;fFilter=null;query='';qEl.value='';$('#qinfo').textContent='';computeDim();buildYears();focusI=-1;tv={x:0,y:0,k:1}}
+  else if(k==='notes')showNotes();else if(k==='living')showLiving();else if(k==='write')showWrite();
+  else if(k==='add')showAdd();else if(k==='review')showReview();else if(k==='tour')toggleTour();
+});
+
+/* ---------- go ---------- */
+addEventListener('resize',resize);
+resize();
+const h0=(location.hash||'').slice(1);if(LAY[h0])mode=h0;
+if(W<=900){panelOpen=false;$('#panel').classList.add('hide')}
+loadDataset([],null,false);
+setMode(mode,false);
+requestAnimationFrame(frame);
+window.__mc={setMode,get N(){return D.N}};
+})();
+</script>
+</body>
+</html>
