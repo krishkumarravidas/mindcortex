@@ -35,3 +35,7 @@ npm run build      # make the installer (tauri build)
 The installer is written to `src-tauri/target/release/bundle/nsis/`.
 
 Built with [Tauri 2](https://tauri.app). The whole UI is `index.html`.
+
+## License
+
+[MIT](LICENSE)
