@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mindcortex · your notes as a field of dots</title>
+<meta name="description" content="A Windows app that shows your notes and AI chats as glowing dots that move between 16 layouts. Everything stays on your computer.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="icon.png">
+<style>
+  :root { --lime: #c8f26a; --dim: #7d8a66; --line: #1c2116; }
+  * { box-sizing: border-box; }
+  html { background: #000; color: #d9e0cf; }
+  body { margin: 0; font: 16px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  a { color: var(--lime); text-underline-offset: 3px; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 24px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 700; letter-spacing: .5px; }
+  .brand img { width: 28px; height: 28px; border-radius: 7px; }
+  nav a { color: var(--dim); text-decoration: none; margin-left: 20px; font-size: 14px; }
+  nav a:hover { color: var(--lime); }
+
+  .stage { position: relative; height: min(62vh, 560px); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .tag { position: absolute; left: 16px; bottom: 14px; font-size: 13px; color: var(--dim); }
+  .tag b { color: var(--lime); font-weight: 400; }
+  .note { position: absolute; right: 16px; bottom: 14px; font-size: 12px; color: #4b5440; }
+
+  h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.15; color: #fff; margin: 48px 0 14px; font-weight: 700; letter-spacing: -.5px; }
+  .lede { font-size: 18px; color: #b5bfa7; max-width: 640px; margin: 0; }
+  .facts { color: var(--dim); font-size: 13px; margin-top: 14px; }
+
+  .get { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 30px 0 0; }
+  .btn { display: inline-block; background: var(--lime); color: #000; font-weight: 700; text-decoration: none; padding: 12px 20px; border-radius: 3px; }
+  .btn:hover { background: #fff; }
+
+  section { border-top: 1px solid var(--line); margin-top: 64px; padding-top: 28px; }
+  h2 { font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: var(--lime); font-weight: 400; margin: 0 0 18px; }
+  .layouts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
+  .layouts li { border: 1px solid var(--line); padding: 4px 10px; font-size: 14px; color: #b5bfa7; }
+  dl { display: grid; grid-template-columns: 160px 1fr; gap: 12px 24px; margin: 0; }
+  dt { color: #fff; }
+  dd { margin: 0; color: #b5bfa7; }
+  ol { padding-left: 20px; color: #b5bfa7; }
+  ol li { margin-bottom: 8px; }
+  pre { background: #0a0c08; border: 1px solid var(--line); padding: 16px; overflow-x: auto; color: #d9e0cf; font-size: 14px; }
+  kbd { border: 1px solid #333; border-bottom-width: 2px; padding: 0 5px; font-size: 13px; }
+
+  .studio { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+  .studio img { height: 16px; width: auto; }
+  footer { border-top: 1px solid var(--line); margin-top: 64px; padding: 22px 0 40px; font-size: 13px; color: var(--dim); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+
+  @media (max-width: 640px) {
+    .note { display: none; }
+    nav a:not(:last-child) { display: none; }
+    dl { grid-template-columns: 1fr; gap: 4px; }
+    dd { margin-bottom: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="./"><img src="icon.png" alt="">mindcortex</a>
+    <nav>
+      <a href="#what">What it does</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/krishkumarravidas/mindcortex">Source</a>
+    </nav>
+  </header>
+
+  <div class="stage" aria-hidden="true">
+    <canvas id="field"></canvas>
+    <div class="tag">layout: <b id="lname">Anatomy</b></div>
+    <div class="note">a sketch of the idea, made up dots</div>
+  </div>
+
+  <h1>Every note you write, as one glowing dot.</h1>
+  <p class="lede">mindcortex is a Windows app for looking at your notes and AI chats all at once. Each one becomes a dot, and the dots move between 16 layouts, so you can see when you wrote, what about and how much.</p>
+  <p class="facts">Windows 10 and 11 · 1.2 MB installer · no account · nothing leaves your computer</p>
+
+  <div class="get">
+    <a class="btn" href="https://github.com/krishkumarravidas/mindcortex/releases/download/v0.1.0/mindcortex_0.1.0_x64-setup.exe">Download for Windows</a>
+    <a href="https://github.com/krishkumarravidas/mindcortex/releases">All releases</a>
+  </div>
+
+  <section id="what">
+    <h2>What it does</h2>
+    <dl>
+      <dt>Import</dt><dd>Bring in <code>.md</code> and <code>.txt</code> notes, a whole folder of them, or your Claude chat export as the <code>.zip</code> or its <code>conversations.json</code>.</dd>
+      <dt>Write</dt><dd>Add a note by hand from inside the app.</dd>
+      <dt>Switch layouts</dt><dd>Pick one from the panel, or press <kbd>1</kbd> to <kbd>9</kbd> and the arrow keys. The dots slide from one shape to the next.</dd>
+      <dt>Search</dt><dd>Press <kbd>/</kbd> and type. Matching dots light up and the rest fade.</dd>
+      <dt>Private</dt><dd>No telemetry, no server and no account. The app never sends your notes anywhere.</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>The 16 layouts</h2>
+    <ul class="layouts">
+      <li>Anatomy</li><li>Grid</li><li>Ribbon</li><li>Wheel</li><li>Spheres</li><li>Strata</li><li>Clusters</li><li>Folders</li>
+      <li>Stream</li><li>Chord</li><li>Clock</li><li>Calendar</li><li>Waves</li><li>Columns</li><li>Bars</li><li>Ranks</li>
+    </ul>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <ol>
+      <li>Download the installer above.</li>
+      <li>Run it. It installs for your user only, so it does not ask for admin rights.</li>
+      <li>The installer is not code signed yet, so Windows SmartScreen may stop it. Choose <b>More info</b>, then <b>Run anyway</b>.</li>
+    </ol>
+    <p style="color:var(--dim);font-size:14px">This is an early version. Notes are not saved between launches yet, and that is the next thing being built.</p>
+  </section>
+
+  <section>
+    <h2>Build it yourself</h2>
+    <p style="color:#b5bfa7">You need <a href="https://nodejs.org">Node.js</a> and <a href="https://rustup.rs">Rust</a> with the MSVC build tools. It is made with <a href="https://tauri.app">Tauri 2</a>.</p>
+<pre>git clone https://github.com/krishkumarravidas/mindcortex
+cd mindcortex
+npm install
+npm start          # run it
+npm run build      # make the installer</pre>
+  </section>
+
+  <footer>
+    <span>mindcortex · made by <a class="studio" href="https://laziryu-games.vercel.app"><img src="laziryu-dragon.svg" alt="">Laziryu Games</a></span>
+    <a href="https://github.com/krishkumarravidas/mindcortex">Source on GitHub</a>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const cv = document.getElementById('field'), cx = cv.getContext('2d'), label = document.getElementById('lname');
+  const N = 420, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W = 0, H = 0, dpr = 1;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const dots = Array.from({ length: N }, (_, i) => ({ i, x: 0, y: 0, tx: 0, ty: 0, r: rnd(1.6, 4.2), a: rnd(.35, 1), cat: i % 5, day: Math.floor(Math.random() * 28), u: Math.random(), v: Math.random() }));
+
+  // each layout returns a target in 0..1 space
+  const layouts = [
+    ['Anatomy', d => { // two lobes of a brain
+      const side = d.i % 2 ? 1 : -1, t = d.u * Math.PI * 2, rr = Math.sqrt(d.v);
+      return [.5 + side * .1 + Math.cos(t) * .12 * rr, .5 + Math.sin(t) * .32 * rr]; }],
+    ['Grid', d => { const c = 30, col = d.i % c, row = Math.floor(d.i / c); return [.12 + col * (.76 / (c - 1)), .14 + row * (.72 / 13)]; }],
+    ['Wheel', d => { const ang = (d.i / N) * Math.PI * 2, rad = .12 + d.cat * .07; return [.5 + Math.cos(ang) * rad * .62, .5 + Math.sin(ang) * rad]; }],
+    ['Bars', d => { const order = dots.filter(o => o.cat === d.cat).indexOf(d); return [.2 + d.cat * .15 + (order % 6) * .012, .86 - Math.floor(order / 6) * .05]; }],
+    ['Calendar', d => { const col = d.day % 7, row = Math.floor(d.day / 7), k = dots.filter(o => o.day === d.day).indexOf(d);
+      return [.22 + col * .093 + (k % 4) * .014 - .02, .2 + row * .17 + Math.floor(k / 4) * .028]; }],
+  ];
+
+  let li = 0;
+  function apply(snap) {
+    const [name, fn] = layouts[li]; label.textContent = name;
+    for (const d of dots) { const [x, y] = fn(d); d.tx = x; d.ty = y; if (snap) { d.x = x; d.y = y; } }
+  }
+  function size() {
+    dpr = Math.min(devicePixelRatio || 1, 2); W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function draw() {
+    cx.clearRect(0, 0, W, H);
+    for (const d of dots) {
+      d.x += (d.tx - d.x) * .06; d.y += (d.ty - d.y) * .06;
+      const g = 150 + d.cat * 20;
+      cx.beginPath(); cx.fillStyle = `rgba(${g},242,106,${d.a})`;
+      cx.arc(d.x * W, d.y * H, d.r, 0, Math.PI * 2); cx.fill();
+    }
+    if (!still) requestAnimationFrame(draw);
+  }
+  addEventListener('resize', () => { size(); if (still) draw(); });
+  size(); apply(true); draw();
+  if (!still) setInterval(() => { li = (li + 1) % layouts.length; apply(false); }, 3200);
+})();
+</script>
+</body>
+</html>
